@@ -1,63 +1,78 @@
 import sqlite3
 from datetime import datetime
 
-# 1. DATABASE CONNECTION
-# Python will create a file named 'quality.db' automatically
-conn = sqlite3.connect("quality.db")
-cursor = conn.cursor()
+def init_db():
+    """Initializes the database and ensures the schema exists."""
+    conn = sqlite3.connect("quality.db")
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS issues (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            description TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            status TEXT DEFAULT 'Open'
+        )
+    """)
+    conn.commit()
+    conn.close()
 
-# 2. CREATE TABLE (If it doesn't exist already)
-cursor.execute('''
-    CREATE TABLE IF NOT EXISTS issues (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        timestamp TEXT,
-        description TEXT,
-        severity TEXT,
-        status TEXT
+def log_issue(description, severity):
+    """Inserts a new quality issue into the database."""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = sqlite3.connect("quality.db")
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO issues (timestamp, description, severity) VALUES (?, ?, ?)",
+        (timestamp, description, severity)
     )
-''')
-conn.commit()
+    conn.commit()
+    conn.close()
+    print("✅ Issue logged successfully in RDBMS!")
 
-# 3. MAIN APPLICATION LOOP
-while True:
-    print("\nQuality Tracker (SQL Database)")
-    print("1. Log Issue")
-    print("2. View Issues")
-    print("3. Exit")
+def view_issues():
+    """Fetches and cleanly formats all issues from the database."""
+    conn = sqlite3.connect("quality.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, timestamp, description, severity, status FROM issues")
+    rows = cursor.fetchall()
+    conn.close()
 
-    choice = input("Select option: ")
+    if not rows:
+        print("\n📭 No issues found in the database.")
+        return
 
-    if choice == "1":
-        issue = input("Issue description: ")
-        severity = input("Severity (Low/Medium/High): ")
-        status = input("Status (Open/In Progress/Resolved): ")
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print("\n" + "="*60)
+    print(f"{'ID':<4} | {'Timestamp':<19} | {'Severity':<8} | {'Status':<11} | {'Description'}")
+    print("="*60)
+    for row in rows:
+        print(f"{row[0]:<4} | {row[1]:<19} | {row[3]:<8} | {row[4]:<11} | {row[2]}")
+    print("="*60)
 
-        # Save to the database using SQL
-        cursor.execute('''
-            INSERT INTO issues (timestamp, description, severity, status)
-            VALUES (?, ?, ?, ?)
-        ''', (timestamp, issue, severity, status))
-        conn.commit()  # Saves changes permanently
-
-        print("Issue saved successfully in SQL Database!")
-
-    elif choice == "2":
-        print("\n--- Logged Issues (SQL) ---")
-        # Read all data from the table
-        cursor.execute("SELECT timestamp, description, severity, status FROM issues")
-        rows = cursor.fetchall()
-
-        if not rows:
-            print("No issues logged yet.")
+def main():
+    init_db()
+    while True:
+        print("\n=== Enterprise Quality Tracker (RDBMS) ===")
+        print("1. Log New Issue")
+        print("2. View All Issues")
+        print("3. Exit")
+        
+        choice = input("Select an option: ").strip()
+        
+        if choice == "1":
+            desc = input("Enter issue description: ").strip()
+            sev = input("Enter severity (Low/Medium/High): ").strip().capitalize()
+            if sev not in ["Low", "Medium", "High"]:
+                print("❌ Invalid severity. Defaulting to Low.")
+                sev = "Low"
+            log_issue(desc, sev)
+        elif choice == "2":
+            view_issues()
+        elif choice == "3":
+            print("Shutting down core engine. Goodbye!")
+            break
         else:
-            # Loop through each row and display them cleanly
-            for row in rows:
-                print(f"{row[0]} | {row[1]} | {row[2]} | {row[3]}")
-        print("---------------------------")
+            print("❌ Invalid entry. Try again.")
 
-    elif choice == "3":
-        print("Goodbye!")
-        # Close the database connection before exiting
-        conn.close()
-        break
+if __name__ == "__main__":
+    main()
